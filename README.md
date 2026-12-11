@@ -1,20 +1,14 @@
 # Studica Roboter
 
-> **Autor:** Merlin Ortner · **Version:** 1.1  
+Dokumentation der Robotik-AG des DBG zum Roboter aus der [Studica RoboCup Smart Farming Collection](https://www.studica.com/robocup-smart-farming-collection). Wir haben das Set bei den RoboCup German Open in Nürnberg bekommen.
+
+Unser Set enthält **keine Tiefenkamera und keinen LiDAR**. Die Aluminium-Bauteile und alle hier beschriebenen Komponenten sind vorhanden.
+
+> **Autor:** Merlin Ortner · **Version:** 2.0  
 > **Zielgruppe:** Schüler ab der 9. Jahrgangsstufe, Studierende, Maker
 
----
-
-## Wichtiger Hinweis zur Studica ROS-Software
-
-> [!WARNING]
-> Die Studica ROS2-Implementierung war zum Zeitpunkt der Erstellung dieser Dokumentation **sehr fehlerhaft**. Der hier dokumentierte Stand basiert auf einer **älteren, halb funktionierenden Version** des Studica-Knotens, da ein Update auf die neueste Version das gesamte System zum Absturz gebracht hat und ein Rollback nötig war.
->
-> Bekannte Einschränkungen der verwendeten Version:
-> - Der Knoten **muss als `sudo`-User ausgeführt** werden.
-> - Das Paket muss **zweimal mit `colcon` gebaut** werden, damit es korrekt erkannt wird.
->
-> **Contributions sind sehr willkommen!** Falls jemand die neueste Version des Studica-Knotens getestet hat und diese Fehler dort nicht mehr auftreten, wäre es toll, diese Dokumentation entsprechend zu aktualisieren.
+> [!IMPORTANT]
+> Der Software-Teil wurde im Dezember 2026 auf den aktuellen [Studica-ROS2-Treiber](https://github.com/Studica-Robotics/ROS2) umgeschrieben, aber **noch nicht am Roboter getestet**.
 
 ---
 
@@ -30,9 +24,10 @@
 - [2. Software](#2-software)
   - [2.1 Betriebssystem](#21-betriebssystem)
   - [2.2 ROS2 (Robot Operating System)](#22-ros2-robot-operating-system)
-  - [2.3 Studica Control – Installation](#23-studica-control--installation)
-  - [2.4 Zusätzliche Pakete](#24-zusätzliche-pakete)
-  - [2.5 Troubleshooting](#25-troubleshooting)
+  - [2.3 Treiber installieren](#23-treiber-installieren)
+  - [2.4 Konfigurieren und starten](#24-konfigurieren-und-starten)
+  - [2.5 Motoren und Servos ansteuern](#25-motoren-und-servos-ansteuern)
+  - [2.6 Troubleshooting](#26-troubleshooting)
 
 ---
 
@@ -110,7 +105,7 @@ Der **Servo Power Block** versorgt die Servo-Motoren mit Strom (12V vom Titan Qu
 Die Servos werden mit dem **schwarzen Kabel nach oben** in den Servo Block gesteckt.
 
 - **Output-Seite:** Servos einstecken (3-Pin-Connector)
-- **Input-Seite:** 3-Pin-Kabel zum VMX-Pi in einen der Channels **12–21**
+- **Input-Seite:** 3-Pin-Kabel zum VMX-Pi in einen der Channels **12–21** (diese Nummer wird später in der [`params.yaml`](params.yaml) als `port` eingetragen)
 <img width="576" height="432" alt="image" src="https://github.com/user-attachments/assets/929796ef-133b-4bd7-812e-3f67cfa44864" />
 
 > [!CAUTION]
@@ -163,7 +158,7 @@ Im Set sind **sechs Servos** enthalten: **3× Torque** und **3× Fast**.
 - **Torque** → hohe Last, langsame Bewegung (z. B. Greifer)
 - **Fast** → geringe Last, schnelle Bewegung (z. B. Kameraschwenk)
 
-> Beide Servo-Typen haben einen **Drehbereich von 300°** (–150° bis +150°) und lassen sich über ROS2 nicht kontinuierlich ansteuern. Der Fast-Servo hat durch die Getriebeübersetzung einen real größeren Drehbereich.
+> Beide Servo-Typen haben einen **Drehbereich von 300°** (–150° bis +150°) und fahren in unserer Konfiguration eine feste Position an (`type: "standard"`). Der Fast-Servo hat durch die Getriebeübersetzung einen real größeren Drehbereich.
 
 ---
 
@@ -186,25 +181,17 @@ Das Set enthält **zwei 12V 3.000mAh NiMH-Akkus**.
 
 ### 2.1 Betriebssystem
 
-Das Betriebssystem liegt auf der **Micro-SD-Karte im VMX-Pi**.
+Das Betriebssystem liegt auf der **Micro-SD-Karte im VMX-Pi**. Der Treiber braucht **Ubuntu 22.04** mit **ROS2 Humble**. Am einfachsten ist das offizielle VMX-Image, auf dem auch die nötige Hardware-Bibliothek (VMX HAL) schon installiert ist:
 
-Empfohlen wird **Ubuntu 22.04.5**. Da keine Desktop-Features benötigt werden, ist die **Server-Variante** vorzuziehen (leichter, weniger Speicherverbrauch).
+➤ [Studica: VMX OS Images](https://learn.studica.com/docs/ws/vmx/os-images)
 
-Ein vorgefertigtes Image mit vorinstalliertem ROS Humble ist verfügbar unter:  
-➤ [Studica Image Download](https://studicalimited.sharepoint.com/:u:/s/SR-Resources/EQwRu3CDfj5OpjdC6XNUwFQB8HDwnFssPixJreXBGmxlUw?e=cPI0Za&download=1)
-
-Eine Server-Variante des Images ist offiziell nicht verfügbar, lässt sich aber selbst bauen.
-
-**Image auf SD-Karte flashen:** Mit [Balena Etcher](https://etcher.balena.io/) oder dem [Raspberry Pi Imager](https://www.raspberrypi.com/software/) – SD-Karten-Reader erforderlich.
+Das Image mit [Balena Etcher](https://etcher.balena.io/) oder dem [Raspberry Pi Imager](https://www.raspberrypi.com/software/) auf die SD-Karte flashen (SD-Karten-Reader nötig). Für die erste Einrichtung Monitor, Tastatur und Maus anschließen, da das Netzwerk noch nicht eingerichtet ist.
 
 ---
 
 ### 2.2 ROS2 (Robot Operating System)
 
-**ROS2** (Robot Operating System 2) ist keine klassisches Betriebssystem, sondern eine Sammlung von Libraries und Tools zur Robotersteuerung. Für den Studica-Roboter wird **ROS2 Humble** benötigt.
-
-Das Studica-Paket für die Titan-Quad-Schnittstelle:  
-➤ [github.com/Studica-Robotics/ROS2](https://github.com/Studica-Robotics/ROS2?tab=readme-ov-file)
+**ROS2** (Robot Operating System 2) ist kein klassisches Betriebssystem, sondern eine Sammlung von Libraries und Tools zur Robotersteuerung. Programme (**Nodes**) tauschen Nachrichten über benannte Kanäle (**Topics**) aus. Um einen Motor zu drehen, schickt man also eine Zahl an das passende Topic.
 
 #### Verbindung zum Roboter per SSH
 
@@ -233,264 +220,125 @@ ssh vmx@<IP-Adresse>
 
 ---
 
-### 2.3 Studica Control – Installation
+### 2.3 Treiber installieren
 
-> [!IMPORTANT]
-> Aufgrund der bekannten Bugs (siehe Hinweis am Anfang) **muss der gesamte Prozess als `sudo`-User ausgeführt werden** und `colcon build` muss **zweimal aufgerufen** werden.
+Alle Befehle auf dem Pi ausführen. Die Installation ist nur einmal nötig.
 
-Sobald per SSH verbunden:
-
-```bash
-# 1. Repository klonen
-git clone https://github.com/Studica-Robotics/ROS2.git
-
-# 2. Zu sudo wechseln (zwingend erforderlich!)
-sudo su
-
-# 3. In das ROS-Verzeichnis wechseln
-cd /home/vmx/ROS/
-
-# 4. Setup-Skript ausführbar machen und starten
-chmod +x setup.sh
-./setup.sh -lce
-# Das Flag -lce installiert nur die benötigten Pakete. Weglassen für vollständige Installation.
-```
-
-#### Parameter konfigurieren
-
-Die Datei `/home/vmx/ROS/src/studica_control/src/config/params.yaml` muss mit den korrekten Motorenanschlüssen befüllt werden. Eine vorbereitete Konfigurationsdatei mit Standardwerten für Servos und Motoren:  
-➤ [params.yaml (Google Drive)](https://drive.google.com/file/d/1hRFcBtDjmj0UlX-uMpQ_SxCeIMZfSw4R/view?usp=sharing)
-
-#### Paket bauen und starten
+**1. Abhängigkeiten installieren**
 
 ```bash
-# Paket bauen (bei Bedarf zweimal ausführen, falls colcon das Paket beim ersten Mal nicht erkennt)
-colcon build --symlink-install --packages-select studica_control
-
-# Umgebung sourcen
-source install/setup.bash
-
-# System starten
-ros2 launch studica_control studica_launch.py
+sudo apt update
+sudo apt install -y ros-humble-rclcpp ros-humble-rclcpp-components ros-humble-sensor-msgs ros-humble-geometry-msgs ros-humble-std-msgs ros-humble-rmw-cyclonedds-cpp ros-humble-joy
 ```
 
-#### Roboter steuern
-
-Fahrbefehle werden als **Twist-Nachrichten** auf das Topic `/cmd_vel` veröffentlicht, z. B. mit:
+**2. Treiber herunterladen und die Hardware-Bibliothek bauen**
 
 ```bash
-# Tastatursteuerung (Paket muss installiert sein)
-ros2 run teleop_twist_keyboard teleop_twist_keyboard
+git clone https://github.com/Studica-Robotics/ROS2.git ~/studica_ws
+cd ~/studica_ws/drivers
+make
+sudo make install
 ```
 
-Servos über den ROS2 Service ansteuern:
+**3. Terminal einrichten**
 
 ```bash
-ros2 service call /<servo_name>/set_servo_angle studica_control/srv/SetData "{params: '45'}"
-# servo_name ist in params.yaml definiert, standardmäßig: servo1 oder servo2
+echo 'source /opt/ros/humble/setup.bash' >> ~/.bashrc
+echo '[ -f ~/studica_ws/install/setup.bash ] && source ~/studica_ws/install/setup.bash' >> ~/.bashrc
+echo 'export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp' >> ~/.bashrc
+source ~/.bashrc
 ```
+
+**4. Paket bauen**
+
+```bash
+cd ~/studica_ws
+colcon build --packages-select studica_control
+source ~/.bashrc
+```
+
+**5. Hardware-Rechte vergeben**
+
+```bash
+./scripts/setup_permissions.sh
+```
+
+Danach muss nichts mehr mit `sudo su` gestartet werden.
 
 ---
 
-### 2.4 Zusätzliche Pakete
+### 2.4 Konfigurieren und starten
 
-Die folgenden Pakete wurden im Rahmen dieses Projekts entwickelt und erweitern den Funktionsumfang des Studica-Roboters.
+Welche Bauteile der Treiber benutzt, steht in einer `params.yaml`. In diesem Repository liegt eine [Vorlage für unseren Roboter](params.yaml) mit vier Motoren, zwei Servos und dem eingebauten Lagesensor (IMU).
+
+Auf den Pi laden:
+
+```bash
+curl -fsSL -o ~/params.yaml https://raw.githubusercontent.com/DBG-Robots/Studica_Robot/main/params.yaml
+```
+
+Die Servo-Ports (`port`) an die eigene Verkabelung anpassen, dann den Treiber starten:
+
+```bash
+ros2 launch studica_control studica_launch.py params_file:=$HOME/params.yaml
+```
+
+Alle weiteren Sensoren und Optionen stehen in der [Dokumentation von Studica](https://github.com/Studica-Robotics/ROS2#component-reference).
 
 ---
 
-#### 2.4.1 Servo Helper
+### 2.5 Motoren und Servos ansteuern
 
-Da das Studica-Paket Servo-Befehle nur über ROS-Services entgegennimmt, ist eine netzwerkübergreifende Steuerung per Topic nicht direkt möglich. Das Paket `servo_helpers` schließt diese Lücke: Es subscribed ein ROS-Topic und leitet die Daten an das Studica-Interface weiter.
+Während der Treiber läuft, ein zweites Terminal öffnen (per SSH).
 
-**Repository:** [github.com/Merlin2LmmL/servo-helpers](https://github.com/Merlin2LmmL/servo-helpers)
+#### Motoren
 
-**Installation (auf dem Pi):**
+Jeder der vier Motoren hat ein eigenes Topic, `/titan0/m_0/cmd` bis `/titan0/m_3/cmd`. Der Wert liegt zwischen `-1.0` (voll rückwärts) und `1.0` (voll vorwärts).
 
-```bash
-cd /home/vmx/ROS/src/
-git clone https://github.com/Merlin2LmmL/servo-helpers servo_helpers
-```
-
-Paket bauen (aus dem `ROS/`-Verzeichnis):
+> [!CAUTION]
+> Ein Motor läuft so lange weiter, bis ein neuer Wert kommt. Den Roboter beim Testen **aufbocken**, sodass die Räder in der Luft sind.
 
 ```bash
-colcon build --symlink-install --packages-select servo_helpers
-source install/setup.bash
+# Motor 0 mit 20 % drehen
+ros2 topic pub --once /titan0/m_0/cmd std_msgs/msg/Float64 "{data: 0.2}"
+
+# Motor 0 stoppen
+ros2 topic pub --once /titan0/m_0/cmd std_msgs/msg/Float64 "{data: 0.0}"
+
+# Drehzahl anzeigen
+ros2 topic echo /titan0/m_0/rpm
 ```
 
-**Verwendung:**
+#### Servos
+
+Der Winkel wird in Grad angegeben (`-150` bis `150`):
 
 ```bash
-# Relay-Node starten
-ros2 run servo_helpers servo_relay_node --ros-args -p servo_name:=<servo_name>
-
-# Winkel senden
-ros2 topic pub --once /<servo_name>/angle_cmd std_msgs/msg/Int32 "{data: <winkel>}"
-# Beispiel: ros2 topic pub --once /servo1/angle_cmd std_msgs/msg/Int32 "{data: 45}"
+ros2 topic pub --once /servo1/cmd std_msgs/msg/Float64 "{data: 45.0}"
 ```
+
+#### Fahren mit Controller oder Webseite
+
+Der Studica-Treiber nimmt keine Fahrbefehle auf `/cmd_vel` entgegen. Er kann zwar Gamepad-Eingaben in `/cmd_vel` umwandeln, zum Fahren braucht es aber noch einen eigenen Node, der daraus die Werte für die vier Motoren berechnet.
+
+Unsere früheren Zusatztools ([FlaskRobotControl](https://github.com/Merlin2LmmL/FlaskRobotControl), [joy-to-twist](https://github.com/Merlin2LmmL/joy-to-twist)) wurden für die alte Treiberversion geschrieben und brauchen dafür ebenfalls diesen Node. [servo-helpers](https://github.com/Merlin2LmmL/servo-helpers) wird nicht mehr benötigt, weil Servos jetzt direkt ein Topic haben.
 
 ---
 
-#### 2.4.2 Flask-Server (Web-Steuerung)
+### 2.6 Troubleshooting
 
-Zur komfortablen Steuerung des Roboters über eine Web-Oberfläche kann ein lokaler **Flask-Server** auf dem Laptop laufen. Damit ist die Steuerung von jedem Gerät im selben Netzwerk aus möglich – inklusive Live-Kamerabild.
+#### Treiber startet nicht / fragt nach einem Passwort
 
-**Repository:** [github.com/Merlin2LmmL/FlaskRobotControl](https://github.com/Merlin2LmmL/FlaskRobotControl)
-
-**Installation (auf dem Laptop):**
+Das Rechte-Skript noch einmal ausführen:
 
 ```bash
-git clone https://github.com/Merlin2LmmL/FlaskRobotControl.git
-cd FlaskRobotControl
-pip install -r requirements.txt
+cd ~/studica_ws
+./scripts/setup_permissions.sh
 ```
 
-**Server starten:**
+#### `ros2 topic list` zeigt die Topics nicht
 
-```bash
-python3 app.py
-```
-
-Anschließend im Browser öffnen:
-- Lokal: `http://127.0.0.1:8000`
-- Von anderen Geräten im Netzwerk: die beim Start angezeigte IP-Adresse verwenden
-
-**Kommunikationsdiagramm:**
-
-# System Architecture
-
-```mermaid
-flowchart TD
-    Handy["**Handy**\nHTTP Request"]
-    Router["**Router**\nUDP/TCP Network"]
-    Laptop["**Laptop**\nFlask Server"]
-    VMX["**VMX**\nROS2 Bridge"]
-    TitanQuad["**Titan Quad**\nCAN Controller"]
-    Maverick["**Maverick**\nMotoren"]
-    Servos["**Servos**\nPWM Steuerung"]
-
-    Handy -->|über Netzwerk| Router
-    Router -->|über Netzwerk| Laptop
-    Laptop -->|ROS2-Befehle| VMX
-    VMX -->|CAN Bus| TitanQuad
-    TitanQuad -->|Motor| Maverick
-    VMX -->|PWM-Signale| Servos
-```
-
----
-
-#### 2.4.3 Launch-Skript
-
-Um alle nötigen Knoten mit einem einzigen Befehl zu starten, wurde ein Shell-Skript erstellt, das mehrere Terminals und Nodes gleichzeitig verwaltet.
-
-**Skript herunterladen:**
-```bash
-curl -fsSL -o lanch.sh https://raw.githubusercontent.com/DBG-Robots/Studica_Robot/main/lanch.sh
-```
-
-**Einrichten (auf dem Pi):**
-
-```bash
-nano /home/vmx/ROS/launch.sh   # Inhalt des heruntergeladenen Skripts einfügen und speichern
-chmod +x /home/vmx/ROS/launch.sh
-```
-
-**Verwendung:**
-
-```bash
-# Aus dem ROS-Verzeichnis heraus:
-./launch.sh        # Startet den Studica Driver
-
-# Mit Flags:
-./launch.sh -s     # Studica Driver + Servo Controller
-./launch.sh -c     # Studica Driver + Kamera
-./launch.sh -k     # Alle gestarteten Nodes stoppen
-```
-
----
-
-#### 2.4.4 Controller-Steuerung (Joy-to-Twist)
-
-Als Alternative zum Flask-Server lässt sich ein **Gamepad/Controller** zur Steuerung nutzen. Da ROS2 `/joy`-Nachrichten nicht direkt als Fahrbefehle versteht, konvertiert dieses Skript die Controller-Eingaben in `Twist`- und Servo-Befehle.
-
-**Repository:** [github.com/Merlin2LmmL/joy-to-twist](https://github.com/Merlin2LmmL/joy-to-twist)
-
-**Installation (auf dem Laptop):**
-
-```bash
-git clone https://github.com/Merlin2LmmL/joy-to-twist
-```
-
-**Starten:**
-
-```bash
-# Joy-Node starten (Controller-Treiber)
-ros2 run joy joy_node
-
-# In einem zweiten Terminal das Konvertierungsskript starten
-python3 joy_to_twist.py
-```
-
----
-
-#### 2.4.5 Quickstart
-
-Voraussetzung: Alle Pakete sind korrekt installiert und das Setup wurde abgeschlossen.
-
-**Mit Flask-Server:**
-
-```bash
-# 1. SSH-Verbindung zum Roboter herstellen
-ssh vmx@<IP-Adresse>
-
-# 2. Zu sudo wechseln
-sudo su
-
-# 3. Ins ROS-Verzeichnis
-cd ROS
-
-# 4. Alle nötigen Nodes starten (mit Servos und Kamera)
-./launch.sh -s -c
-
-# 5. Auf dem Laptop: Flask-Server starten
-python3 app.py
-
-# 6. Browser öffnen → angezeigte IP-Adresse eingeben
-```
-
-**Mit Controller:**
-
-Schritte 1–4 identisch, dann statt Flask-Server:
-
-```bash
-ros2 run joy joy_node
-python3 joy_to_twist.py
-```
-
----
-
-### 2.5 Troubleshooting
-
-#### `colcon build` schlägt fehl / Paket wird nicht erkannt
-
-Dieses Verhalten ist ein bekannter Bug der verwendeten Studica-Version. Lösung: `colcon build` **ein zweites Mal ausführen**:
-
-```bash
-colcon build --symlink-install --packages-select studica_control
-source install/setup.bash
-ros2 launch studica_control studica_launch.py
-```
-
-Wenn das Paket beim zweiten Build-Versuch korrekt erkannt wird, ist das ein Zeichen, dass der Bug zutrifft.
-
-#### Nodes starten nicht / Permission denied
-
-Der Studica-Knoten **muss als `sudo`-User** gestartet werden:
-
-```bash
-sudo su
-# Danach alle Befehle als Root ausführen
-```
+In jedem Terminal muss CycloneDDS aktiv sein. Mit `echo $RMW_IMPLEMENTATION` prüfen, es sollte `rmw_cyclonedds_cpp` ausgegeben werden (siehe [2.3](#23-treiber-installieren), Schritt 3).
 
 #### Keine Verbindung per SSH
 
@@ -502,9 +350,10 @@ sudo su
 
 - Encoder-Kabelfarben prüfen (Falschpolung → Motor bleibt still, kein Schaden)
 - Sicherung (Fuse) am Titan Quad prüfen → ggf. Fuse-Switch wieder einrasten
+- Prüfen, ob die CAN-Kabel zwischen VMX und Titan Quad richtig stecken
 
 ---
 
-## Lizenz / Contributing
+## Contributing
 
-Dieses Repository dokumentiert ein schulisches Robotikprojekt. Verbesserungen, Korrekturen und insbesondere **Updates für neuere Versionen des Studica-Knotens** sind herzlich willkommen – einfach einen Pull Request öffnen!
+Verbesserungen und Korrekturen sind willkommen, einfach einen Pull Request öffnen. Lizenz: [MIT](LICENSE).
