@@ -1,0 +1,13 @@
+cmd_vel_node:
+  ros__parameters:
+    can_id: 42
+    motor_freq: 15600
+    # m_0 vorne rechts, m_1 hinten rechts, m_2 vorne links, m_3 hinten links
+    left_motors: [2, 3]
+    right_motors: [0, 1]
+    # Titan-Wert positiv = links vorwärts, rechts rückwärts (so verdrahtet)
+    invert_left: false
+    invert_right: true
+    max_linear: 0.5     # m/s bei voller Motorstärke (Schätzwert, bitte am Roboter messen)
+    track_width: 0.3    # m, Abstand linke zu rechte Räder (Schätzwert)
+    timeout: 0.5        # s ohne cmd_vel, danach Stopp

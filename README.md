@@ -9,8 +9,9 @@ Unser Set enthält **keine Tiefenkamera und keinen LiDAR**. Die Aluminium-Bautei
 
 > [!NOTE]
 > Der Software-Teil wurde im Dezember 2026 auf den aktuellen [Studica-ROS2-Treiber](https://github.com/Studica-Robotics/ROS2) umgeschrieben und am Roboter getestet:
-> - **Funktioniert:** Treiber startet, IMU, Batteriespannung, Titan über CAN, alle vier Motoren drehen, Servos reagieren.
-> - **Nicht geprüft:** Encoder-/Drehzahlwerte (zeigten bei unserem Test `0`, obwohl sich die Motoren drehten), Fahren mit Controller oder Webseite.
+> - **Funktioniert:** Treiber startet, IMU, Batteriespannung, Titan über CAN, alle vier Motoren drehen, Encoder zählen, Servos reagieren.
+> - **Fahren mit `cmd_vel`:** Das Paket [`studica_cmdvel`](studica_cmdvel) in diesem Repo fährt den Roboter über `/cmd_vel`. Geradeausfahrt vorwärts ist am Roboter getestet, Kurven und Rückwärtsfahrt bitte beim ersten Einsatz mit aufgebocktem Roboter prüfen.
+> - **Nicht geprüft:** Fahren mit Controller oder Webseite (die Zusatztools müssen erst für `cmd_vel` angepasst werden).
 
 ---
 
@@ -138,7 +139,7 @@ Farbzuordnung der Encoder-Kabel:
 <img width="400" height="300" alt="image" src="https://github.com/user-attachments/assets/299d9087-05f3-47e0-b859-c348ef4b35e1" />
 
 > [!TIP]
-> Bei **Falschpolung** dreht sich der Motor einfach nicht – kein Schaden entsteht. Die Abbildung auf dem Titan Quad hilft bei der korrekten Zuordnung.
+> Der Encoder-Stecker passt auch **um 180° verdreht**. Dann dreht sich der Motor trotzdem normal, der Encoder zählt aber nichts (bei uns lag der Fehler genau daran, siehe [Troubleshooting](#encoder-zählt-nicht-immer-0)). Die Beschriftung `+ A – B` auf dem Titan Quad zeigt die richtige Richtung. Einen Schaden hatte die falsche Polung bei uns nicht.
 
 <img width="234" height="313" alt="image" src="https://github.com/user-attachments/assets/228c9bac-c51d-4ee5-9ac5-9908735ef657" />
 
@@ -393,9 +394,65 @@ ros2 topic pub --once /servo1/cmd std_msgs/msg/Float64 "{data: 45.0}"
 
 #### Fahren mit Controller oder Webseite
 
-Der Studica-Treiber nimmt keine Fahrbefehle auf `/cmd_vel` entgegen. Er kann zwar Gamepad-Eingaben in `/cmd_vel` umwandeln, zum Fahren braucht es aber noch einen eigenen Node, der daraus die Werte für die vier Motoren berechnet.
+Der Studica-Treiber nimmt keine Fahrbefehle auf `/cmd_vel` entgegen. Er kann zwar Gamepad-Eingaben in `/cmd_vel` umwandeln, fährt damit aber nicht. Dafür gibt es in diesem Repo das Paket [`studica_cmdvel`](studica_cmdvel).
 
-Unsere früheren Zusatztools ([FlaskRobotControl](https://github.com/Merlin2LmmL/FlaskRobotControl), [joy-to-twist](https://github.com/Merlin2LmmL/joy-to-twist)) wurden für die alte Treiberversion geschrieben und brauchen dafür ebenfalls diesen Node. [servo-helpers](https://github.com/Merlin2LmmL/servo-helpers) wird nicht mehr benötigt, weil Servos jetzt direkt ein Topic haben.
+Unsere früheren Zusatztools ([FlaskRobotControl](https://github.com/Merlin2LmmL/FlaskRobotControl), [joy-to-twist](https://github.com/Merlin2LmmL/joy-to-twist)) wurden für die alte Treiberversion geschrieben und müssen auf `cmd_vel` angepasst werden. [servo-helpers](https://github.com/Merlin2LmmL/servo-helpers) wird nicht mehr benötigt, weil Servos jetzt direkt ein Topic haben.
+
+#### Encoder auslesen
+
+Mit laufendem Treiber:
+
+```bash
+ros2 topic echo /titan0/m_0/encoder
+```
+
+Der Wert ist die gefahrene Strecke in Metern (Ticks × `dist_per_tick`). Ein Rad von Hand drehen muss den Wert ändern. Die Drehzahl auf `/titan0/m_0/rpm` ist bei uns nur begrenzt brauchbar, sie blieb bei verschiedenen Stärken auf demselben Wert hängen. Zum Rechnen deshalb die Encoder-Werte nehmen.
+
+#### Fahren mit `cmd_vel` (`studica_cmdvel`)
+
+Der Node nimmt `geometry_msgs/Twist` auf `/cmd_vel` entgegen (`linear.x` in m/s, `angular.z` in rad/s, positiv = Linkskurve) und steuert die vier Motoren eines Skid-Steer-Roboters. Er spricht den Titan **direkt** über die VMX-Bibliothek an, ohne den `studica_control`-Treiber.
+> [!IMPORTANT]
+> Es darf nur **ein** Programm auf die VMX zugreifen. Während `studica_cmdvel` läuft, darf der `studica_control`-Treiber **nicht** laufen. IMU, Batteriewert und Servos sind in dieser Zeit nicht verfügbar. Für Servos den Treiber stattdessen allein starten.
+
+Einrichten (einmalig, auf dem Roboter; das Paket liegt in diesem Repo und ist im Minimal-Image noch nicht enthalten):
+
+```bash
+git clone https://github.com/DBG-Robots/Studica_Robot.git ~/Studica_Robot
+```
+
+```bash
+cp -r ~/Studica_Robot/studica_cmdvel ~/studica_ws/src/ && cd ~/studica_ws && colcon build --packages-select studica_cmdvel
+```
+
+Die VMX-Bibliothek braucht Root. Wie beim Treiber bekommt das Programm dafür über eine `sudoers`-Regel Root-Rechte ohne Passwort (in einem echten Terminal ausführen, dort wird nach dem Passwort gefragt):
+
+```bash
+echo "$USER ALL=(ALL) SETENV: NOPASSWD: $HOME/studica_ws/install/studica_cmdvel/lib/studica_cmdvel/cmd_vel_node" | sudo tee /etc/sudoers.d/studica_cmdvel
+```
+
+Starten und von einem zweiten Terminal aus fahren (Roboter zuerst **aufbocken**):
+
+```bash
+ros2 launch studica_cmdvel cmdvel_launch.py
+```
+
+```bash
+ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.2}}"
+```
+
+Der Node stoppt die Motoren selbst, wenn 0,5 s lang kein `cmd_vel` mehr kommt, und beim Beenden. Die Encoder-Zähler stehen auf `/encoder_ticks` (`Int32MultiArray`, Reihenfolge `m_0` bis `m_3`, Vorwärtsfahrt zählt positiv, die Zähler laufen seit dem Einschalten des Titan weiter).
+
+Einstellungen in [`studica_cmdvel/config/cmdvel.yaml`](studica_cmdvel/config/cmdvel.yaml):
+
+| Parameter | Bedeutung |
+|---|---|
+| `left_motors`, `right_motors` | Welche Motoren auf welcher Seite sitzen (bei uns links `2, 3`, rechts `0, 1`) |
+| `invert_left`, `invert_right` | Dreht eine Seite bei positivem Wert rückwärts, auf `true` setzen. Bei uns: links `false`, rechts `true` |
+| `max_linear` | Geschwindigkeit in m/s bei voller Stärke. **Schätzwert**, am Roboter nachmessen |
+| `track_width` | Abstand zwischen linken und rechten Rädern in m. **Schätzwert**, nachmessen |
+| `timeout` | Sekunden ohne `cmd_vel`, danach Stopp |
+
+Die Richtungen am besten mit aufgebocktem Roboter prüfen: bei `linear.x: 0.2` müssen alle vier Räder nach vorne drehen, sonst die Seite in der Datei invertieren (nach Änderung mit `colcon build` neu bauen). Das Paket gilt nur für Skid-Steer-Roboter. Es regelt nicht über die Encoder, die Geschwindigkeit ist eine Motorstärke, die aus `max_linear` umgerechnet wird.
 
 ---
 
@@ -438,9 +495,22 @@ Zeigt `ip link` bei dem LAN-Anschluss des Laptops `NO-CARRIER`, obwohl das Kabel
 sudo modprobe -r r8169; sudo modprobe r8169
 ```
 
+#### Encoder zählt nicht (immer `0`)
+
+Der Titan sendet die Encoder-Werte auch ohne angeschlossene Encoder, nur bleiben sie `0`. Das ist ein Kabelproblem, kein Treiberfehler. Bei uns waren die Encoder-Stecker um 180° verdreht eingesteckt (Farben genau umgekehrt zu der Tabelle in [1.4](#14-maverick-motor)), die Motoren drehten trotzdem. Stecker richtig herum (`+` = Rot, `A` = Blau, `–` = Schwarz, `B` = Gelb) und fest einstecken. Danach zählten alle vier Encoder.
+
+#### Motoren laufen ruckelig oder bleiben stehen
+
+Prüfen, ob noch ein alter Node läuft, der auf die Motor-Topics schreibt (zum Beispiel ein vergessenes `ros2 topic pub` oder ein früherer Test-Node). Er schickt dauernd eigene Werte (oft `0`) dazwischen:
+
+```bash
+ps aux | grep -E "topic pub|cmd_vel"
+```
+
+Nach dem Beenden eines Tests sicherstellen, dass nichts weiterläuft.
 #### Motor dreht sich nicht
 
-- Encoder-Kabelfarben prüfen (Falschpolung → Motor bleibt still, kein Schaden)
+- Stromkabel am Titan Quad prüfen (nach Farben zuordnen)
 - Sicherung (Fuse) am Titan Quad prüfen → ggf. Fuse-Switch wieder einrasten
 - Prüfen, ob die CAN-Kabel zwischen VMX und Titan Quad richtig stecken
 
