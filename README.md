@@ -4,11 +4,13 @@ Dokumentation der Robotik-AG des DBG zum Roboter aus der [Studica RoboCup Smart 
 
 Unser Set enthält **keine Tiefenkamera und keinen LiDAR**. Die Aluminium-Bauteile und alle hier beschriebenen Komponenten sind vorhanden.
 
-> **Autor:** Merlin Ortner · **Version:** 2.0  
+> **Autor:** Merlin Ortner · **Version:** 2.1  
 > **Zielgruppe:** Schüler ab der 9. Jahrgangsstufe, Studierende, Maker
 
-> [!IMPORTANT]
-> Der Software-Teil wurde im Dezember 2026 auf den aktuellen [Studica-ROS2-Treiber](https://github.com/Studica-Robotics/ROS2) umgeschrieben, aber **noch nicht am Roboter getestet**.
+> [!NOTE]
+> Der Software-Teil wurde im Dezember 2026 auf den aktuellen [Studica-ROS2-Treiber](https://github.com/Studica-Robotics/ROS2) umgeschrieben und am Roboter getestet:
+> - **Funktioniert:** Treiber startet, IMU, Batteriespannung, Titan über CAN, alle vier Motoren drehen, Servos reagieren.
+> - **Nicht geprüft:** Encoder-/Drehzahlwerte (zeigten bei unserem Test `0`, obwohl sich die Motoren drehten), Fahren mit Controller oder Webseite.
 
 ---
 
@@ -181,11 +183,32 @@ Das Set enthält **zwei 12V 3.000mAh NiMH-Akkus**.
 
 ### 2.1 Betriebssystem
 
-Das Betriebssystem liegt auf der **Micro-SD-Karte im VMX-Pi**. Der Treiber braucht **Ubuntu 22.04** mit **ROS2 Humble**. Am einfachsten ist das offizielle VMX-Image, auf dem auch die nötige Hardware-Bibliothek (VMX HAL) schon installiert ist:
+Das Betriebssystem liegt auf der **Micro-SD-Karte im VMX-Pi**. Der Treiber braucht **Ubuntu 22.04** mit **ROS2 Humble** und die Hardware-Bibliothek des VMX (**VMX HAL**). Es gibt zwei Wege:
 
-➤ [Studica: VMX OS Images](https://learn.studica.com/docs/ws/vmx/os-images)
+**A) Unser fertiges Minimal-Image (empfohlen, ohne Monitor)**
 
-Das Image mit [Balena Etcher](https://etcher.balena.io/) oder dem [Raspberry Pi Imager](https://www.raspberrypi.com/software/) auf die SD-Karte flashen (SD-Karten-Reader nötig). Für die erste Einrichtung Monitor, Tastatur und Maus anschließen, da das Netzwerk noch nicht eingerichtet ist.
+Ubuntu Server 22.04 (64-Bit, ohne Desktop) mit ROS2 Humble (`ros-base`), VMX HAL und fertig gebautem Studica-Treiber unter `~/studica_ws`. Es steht bei den [Releases](https://github.com/DBG-Robots/Studica_Robot/releases) dieses Repositories.
+
+- Benutzer `vmx`, Passwort `password` (nach dem ersten Login mit `passwd` ändern!)
+- SSH ist aktiv, der Rechnername ist `studica`
+- Das Image ist `.img.xz` komprimiert und wird mit dem [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (Gerät: Raspberry Pi 4, „Eigenes Image“) auf die SD-Karte geschrieben. Die Karte wird beim ersten Start automatisch auf ihre volle Größe erweitert.
+- Der erste Start dauert etwas länger, weil Systemdienste eingerichtet werden (SSH-Schlüssel, Netzwerk). Danach sollte er nur noch etwa 20 Sekunden brauchen (der 2-Minuten-Wartedienst ist abgeschaltet).
+
+> [!WARNING]
+> Dieses Image wurde aus dem getesteten Roboter-System erzeugt, aber **noch nicht selbst auf einer frischen SD-Karte gestartet**. Wer es als Erster flasht: bitte eine Rückmeldung per Issue oder Pull Request.
+
+**B) Offizielles Studica-Image**
+
+Auf dem Image von Studica ist die VMX HAL schon installiert:
+
+➤ [Studica: VMX OS Images](https://learn.studica.com/docs/ws/vmx/os-images) (Image „RT Kernel Enabled ROS2 Ubuntu OS Image for VMX“, Benutzer `vmx`, Passwort `password`)
+
+Das Image mit dem Raspberry Pi Imager oder [Balena Etcher](https://etcher.balena.io/) auf die SD-Karte flashen (SD-Karten-Reader nötig). Für die erste Einrichtung Monitor, Tastatur und Maus anschließen, da das Netzwerk noch nicht eingerichtet ist.
+
+> [!WARNING]
+> Ein normales Ubuntu 22.04 (z. B. Ubuntu Server) reicht **nicht**: Die VMX HAL fehlt dort, und der Treiber lässt sich nicht bauen (`VMXPi.h: No such file or directory`). Die öffentliche [Paketquelle von Kauai Labs](https://www.kauailabs.com/apt/) enthält sie nur für 32-Bit (`armhf`), ROS2 Humble braucht hier 64-Bit. Wer ein eigenes Image baut, muss die Dateien aus `/usr/local/lib/vmxpi` und `/usr/local/include/vmxpi` vom Studica-Image kopieren, danach `sudo ldconfig` ausführen (Eintrag `/usr/local/lib/vmxpi` in `/etc/ld.so.conf.d/`). In `/boot/firmware/config.txt` müssen `dtparam=i2c_arm=on` und `dtparam=spi=on` stehen.
+
+Das Skript [`scripts/build-image.sh`](scripts/build-image.sh) erzeugt aus einem laufenden Roboter-Pi wieder ein solches Image.
 
 ---
 
@@ -299,6 +322,9 @@ source ~/.bashrc
 
 Danach muss nichts mehr mit `sudo su` gestartet werden.
 
+> [!NOTE]
+> Beim fertigen Minimal-Image (siehe [2.1](#21-betriebssystem)) sind alle fünf Schritte schon erledigt. Der Treiber lässt sich direkt starten. Bei Schritt 2 (`sudo make install`) und 5 braucht es ein echtes Terminal, weil `sudo` nach dem Passwort fragt.
+
 ---
 
 ### 2.4 Konfigurieren und starten
@@ -329,6 +355,17 @@ Während der Treiber läuft, ein zweites Terminal öffnen (per SSH).
 
 Jeder der vier Motoren hat ein eigenes Topic, `/titan0/m_0/cmd` bis `/titan0/m_3/cmd`. Der Wert liegt zwischen `-1.0` (voll rückwärts) und `1.0` (voll vorwärts).
 
+Bei unserem Roboter gehören die Motoren zu diesen Rädern (Kabel wie in [1.4](#14-maverick-motor) angeschlossen, `params.yaml` unverändert):
+
+| Topic | Rad |
+|---|---|
+| `m_0` | vorne rechts |
+| `m_1` | hinten rechts |
+| `m_2` | vorne links |
+| `m_3` | hinten links |
+
+Die Zuordnung hängt von der Verkabelung am Titan Quad ab und sollte nach einem Umbau neu geprüft werden.
+
 > [!CAUTION]
 > Ein Motor läuft so lange weiter, bis ein neuer Wert kommt. Den Roboter beim Testen **aufbocken**, sodass die Räder in der Luft sind.
 
@@ -350,6 +387,9 @@ Der Winkel wird in Grad angegeben (`-150` bis `150`):
 ```bash
 ros2 topic pub --once /servo1/cmd std_msgs/msg/Float64 "{data: 45.0}"
 ```
+
+> [!CAUTION]
+> Der Treiber hat **keine einstellbaren Grenzen** für Servos, nur das feste Limit von ±150°. `0°` ist die Mitte des Servos, aber nicht unbedingt die Mitte des Mechanismus daran. Wenn ein Servo gegen einen mechanischen Anschlag fährt, steht er unter Dauerlast und kann Servo oder Aufbau beschädigen. Beim ersten Test deshalb mit **kleinen Winkeln** (z. B. ±10°) starten und beobachten, in welche Richtung er sich bewegt. Den Servo nicht von Hand gegen sein Getriebe bewegen. Zum Entlasten den Treiber beenden, dann bekommt der Servo kein Signal mehr.
 
 #### Fahren mit Controller oder Webseite
 
@@ -379,6 +419,24 @@ In jedem Terminal muss CycloneDDS aktiv sein. Mit `echo $RMW_IMPLEMENTATION` pr�
 - Prüfen, ob Roboter und Laptop im gleichen Netzwerk sind
 - IP mit `hostname -I` am Roboter kontrollieren (Monitor anschließen)
 - Falls kein Router vorhanden: Laptop-LAN-Einstellung auf `Shared to other computers` setzen
+
+#### Der Pi braucht zwei Minuten zum Booten
+
+Bei Ubuntu Server wartet der Dienst `systemd-networkd-wait-online` auf alle Netzwerkschnittstellen, auch auf ungenutzte (WLAN), und hält den Start etwa 2 Minuten auf. Abschalten:
+
+```bash
+sudo systemctl mask systemd-networkd-wait-online.service
+```
+
+Im fertigen Minimal-Image ist das schon erledigt. Mit `systemd-analyze blame` lassen sich weitere Bremsen finden.
+
+#### Der Laptop sieht den Roboter am LAN-Kabel nicht
+
+Zeigt `ip link` bei dem LAN-Anschluss des Laptops `NO-CARRIER`, obwohl das Kabel steckt und der Pi läuft, hilft es manchmal, den Netzwerktreiber neu zu laden (bei Realtek-Chips, hier `r8169`):
+
+```bash
+sudo modprobe -r r8169; sudo modprobe r8169
+```
 
 #### Motor dreht sich nicht
 
