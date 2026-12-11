@@ -201,7 +201,41 @@ Unter den LAN-Einstellungen des Laptops → IPv4 → `Shared to other computers`
 
 Alternativ: Eigenen Router verwenden (nicht im Schulnetzwerk!).
 
-**IP des Raspberry Pi herausfinden** (Monitor anschließen und eingeben):
+**IP des Raspberry Pi über das LAN-Kabel finden (mit nmap)**
+
+Dafür braucht es keinen Monitor. Roboter einschalten, per LAN-Kabel mit dem Laptop verbinden (mit `Shared to other computers`, siehe oben) und etwa eine Minute warten.
+
+1. nmap auf dem Laptop installieren (Ubuntu; für Windows gibt es den [Installer](https://nmap.org/download.html)):
+
+   ```bash
+   sudo apt install nmap
+   ```
+
+2. Die eigene IP am LAN-Anschluss nachschauen:
+
+   ```bash
+   ip -4 addr
+   ```
+
+   Der LAN-Anschluss heißt meist `eth0` oder beginnt mit `en`. Bei geteilter Verbindung steht dort normalerweise `10.42.0.1/24`.
+
+3. Das Netzwerk durchsuchen:
+
+   ```bash
+   sudo nmap -sn 10.42.0.0/24
+   ```
+
+   Falls in Schritt 2 eine andere Adresse stand, die letzte Zahl durch `0` ersetzen, z. B. `192.168.137.0/24` bei geteilter Verbindung unter Windows.
+
+4. In der Liste tauchen der Laptop selbst (`10.42.0.1`) und der Roboter auf. Der Roboter ist der andere Eintrag, meist mit dem Zusatz `Raspberry Pi` hinter der MAC-Adresse:
+
+   ```
+   Nmap scan report for 10.42.0.100
+   Host is up (0.00050s latency).
+   MAC Address: DC:A6:32:XX:XX:XX (Raspberry Pi Trading)
+   ```
+
+**Alternativ mit Monitor** am Roboter:
 
 ```bash
 hostname -I
